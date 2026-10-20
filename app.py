@@ -18,6 +18,9 @@ import csv
 # TODO: Import your custom modules, solvers, or constraint models here.
 # Example: from my_scheduler.csp import CSPSolver
 
+from data_loader import load_csv
+from csp import build_scheduling_csp
+
 def get_student_id():
     """
     Helper function to extract your UID (netID) from report.md.
@@ -70,6 +73,20 @@ def studentscheduler(data_dir="data", output_dir="data", student_id=None):
     # Expected CSV columns (recommended):
     # course_id, room_id, slot_id, instructor_id, cohort_id, day, start_time, end_time
     # =========================================================================
+
+    courses = load_csv(os.path.join(data_dir, 'courses.csv'))
+    instructors = load_csv(os.path.join(data_dir, 'instructors.csv'))
+    rooms = load_csv(os.path.join(data_dir, 'rooms.csv'))
+    time_slots = load_csv(os.path.join(data_dir, 'time_slots.csv'))
+    cohorts = load_csv(os.path.join(data_dir, 'student_cohorts.csv'))
+    constraints = load_csv(os.path.join(data_dir, 'constraints.csv'))
+
+    # print("Courses:", len(courses))
+    # print("Instructors:", len(instructors))
+    # print("Rooms:", len(rooms))
+    # print("Time slots:", len(time_slots))
+    # print("Cohorts:", len(cohorts))
+    # print("Constraints:", len(constraints))
 
     return output_path
 
