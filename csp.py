@@ -100,6 +100,20 @@ def instructor_is_available(instructor, slot_id):
 
     return slot_id not in unavailable_slots
 
+# Helper function to check time overlap between two courses
+def time_slots_overlap(slot1, slot2, slot_lookup):
+    time1 = slot_lookup[slot1]
+    time2 = slot_lookup[slot2]
+
+    # Classes on different days cannot overlap
+    if time1["day"] != time2["day"]:
+        return False
+
+    # There is interval overlap when one course begins before the other one ended
+    return (
+        time1["start_time"] < time2["end_time"]
+        and time2["start_time"] < time1["end_time"]
+    )
 
 
 # Formulate the Scheduling CSP
@@ -200,27 +214,36 @@ def build_scheduling_csp(courses, rooms, time_slots, instructors, cohorts, const
         for course_id in variables
     }
 
+    # Efficient slot lookup
+    slot_lookup = {
+        slot["slot_id"]: slot
+        for slot in time_slots
+    }
+
     # Binary Constraint Function
     def scheduling_constraints(course1: str, value1: Tuple[str, str], course2: str, value2: Tuple[str, str]) -> bool:
         room1, slot1 = value1
         room2, slot2 = value2
 
+        # Check time overlap between two courses
+        overlap = time_slots_overlap(slot1, slot2, slot_lookup)
+
         # Binary Constraint: no room double-booking
-        if (room1 == room2) and (slot1 == slot2):
+        if (room1 == room2) and overlap:
             return False
 
         # Binary Constraint: no instructor double-booking
         instructors1 = {i["instructor_id"] for i in course_instructors.get(course1, [])}
         instructors2 = {i["instructor_id"] for i in course_instructors.get(course2, [])}
 
-        if instructors1.intersection(instructors2) and (slot1 == slot2):
+        if instructors1.intersection(instructors2) and overlap:
             return False
 
         # Binary Constraint: no student cohort clash
         cohorts1 = course_cohorts.get(course1, set())
         cohorts2 = course_cohorts.get(course2, set())
 
-        if cohorts1.intersection(cohorts2) and (slot1 == slot2):
+        if cohorts1.intersection(cohorts2) and overlap:
             return False
 
         return True

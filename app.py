@@ -20,6 +20,7 @@ import csv
 
 from data_loader import load_csv
 from csp import build_scheduling_csp
+from backtracking import backtracking_search, backtracking_search_heuristics
 
 def get_student_id():
     """
@@ -87,6 +88,59 @@ def studentscheduler(data_dir="data", output_dir="data", student_id=None):
     # print("Time slots:", len(time_slots))
     # print("Cohorts:", len(cohorts))
     # print("Constraints:", len(constraints))
+
+    csp = build_scheduling_csp(courses, rooms, time_slots, instructors, cohorts, constraints)
+
+    # Solve the CSP using backtracking
+    print("Starting backtracking search...")
+    solution = backtracking_search(csp)
+
+    if solution is None:
+        print("No valid timetable found.")
+    else:
+        print("Solution found!")
+        print("Courses scheduled:", len(solution))
+        print("Nodes expanded:", csp.nodes_expanded)
+        print("Backtracks:", csp.backtracks)
+
+
+    # Solve the CSP using backtracking with heuristics
+    # solution = backtracking_search_heuristics(csp) # executes very slowly, needs optimization
+
+    
+    if solution is None:
+        raise RuntimeError("No valid timetable found.")
+
+    # Create slot lookup
+    slot_lookup = {
+        slot["slot_id"]: slot
+        for slot in time_slots
+    }
+
+    # Write timetable to CSV
+    with open(output_path, "w", newline="") as file:
+        writer = csv.writer(file)
+
+        writer.writerow([
+            "course_id",
+            "room_id",
+            "slot_id",
+            "day",
+            "start_time",
+            "end_time"
+        ])
+
+        for course_id, (room_id, slot_id) in solution.items():
+            slot = slot_lookup[slot_id]
+
+            writer.writerow([
+                course_id,
+                room_id,
+                slot_id,
+                slot["day"],
+                slot["start_time"],
+                slot["end_time"]
+            ])
 
     return output_path
 
