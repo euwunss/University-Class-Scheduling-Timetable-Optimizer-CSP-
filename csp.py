@@ -114,6 +114,9 @@ def build_scheduling_csp(courses, rooms, time_slots, instructors, cohorts, const
     # Map each course to its listed instructors
     course_instructors = {}
 
+    # Map each course to the cohort that require it
+    course_cohorts = {}
+
     for instructor in instructors:
         taught_courses = [
             cid.strip()
@@ -145,6 +148,11 @@ def build_scheduling_csp(courses, rooms, time_slots, instructors, cohorts, const
 
             if course_id in mandatory_courses:
                 cohort_sizes.append(int(cohort["size"]))
+
+                if course_id not in course_cohorts:
+                    course_cohorts[course_id] = set()
+
+                course_cohorts[course_id].add(cohort["cohort_id"]) 
 
         if cohort_sizes:
             estimate_enrollment = sum(cohort_sizes)
@@ -184,3 +192,37 @@ def build_scheduling_csp(courses, rooms, time_slots, instructors, cohorts, const
 
                         
         domains[course_id] = dom
+
+    # Build Constraint Graph Neighbors
+    neighbors: Dict[str, Set[str]] = {
+        course_id: {other_id for other_id in variables
+                    if other_id != course_id}
+        for course_id in variables
+    }
+
+    # Binary Constraint Function
+    def scheduling_constraints(course1: str, value1: Tuple[str, str], course2: str, value2: Tuple[str, str]) -> bool:
+        room1, slot1 = value1
+        room2, slot2 = value2
+
+        # Binary Constraint: no room double-booking
+        if (room1 == room2) and (slot1 == slot2):
+            return False
+
+        # Binary Constraint: no instructor double-booking
+        instructors1 = {i["instructor_id"] for i in course_instructors.get(course1, [])}
+        instructors2 = {i["instructor_id"] for i in course_instructors.get(course2, [])}
+
+        if instructors1.intersection(instructors2) and (slot1 == slot2):
+            return False
+
+        # Binary Constraint: no student cohort clash
+        cohorts1 = course_cohorts.get(course1, set())
+        cohorts2 = course_cohorts.get(course2, set())
+
+        if cohorts1.intersection(cohorts2) and (slot1 == slot2):
+            return False
+
+        return True
+
+    return CSP(variables, domains, neighbors, scheduling_constraints)
