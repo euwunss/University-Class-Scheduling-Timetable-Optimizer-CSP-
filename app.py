@@ -19,7 +19,7 @@ import csv
 # Example: from my_scheduler.csp import CSPSolver
 
 from data_loader import load_csv
-from csp import build_scheduling_csp
+from csp_builder import build_scheduling_csp
 from backtracking import backtracking_search, backtracking_search_heuristics
 
 def get_student_id():
