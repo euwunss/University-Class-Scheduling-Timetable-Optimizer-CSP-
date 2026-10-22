@@ -5,7 +5,6 @@ Functions calculate penalties and do not enforce hard constraints.
 
 # Soft Constraint: Room Utilization Fit
 def room_utilization_penalty(room_capacity, enrollment):
-    # return max(0, room_capacity - enrollment)
     unused_seats = room_capacity - enrollment
     return 0 if unused_seats <= 30 else 5
 
@@ -96,10 +95,65 @@ def discussion_balance_penalty(section_enrollments):
 
     return max(section_enrollments) - min(section_enrollments)
 
+# Convert time to minutes
+def time_to_minutes(time):
+    hours, minutes = time.split(":")
+    return int(hours) * 60 + int(minutes)
+
+# Soft Constraints: Student Dead Hours, Consecutive Session Fatigue, Campus Transit
+def daily_schedule_penalties(course_ids, solution, slot_lookup, room_lookup):
+    days = {}
+
+    for course_id in course_ids:
+        if course_id not in solution:
+            continue
+
+        room_id, slot_id = solution[course_id]
+        slot = slot_lookup[slot_id]
+        day = slot["day"]
+
+        if day not in days:
+            days[day] = []
+        days[day].append((slot["start_time"], slot["end_time"], room_id))
+
+    gaps = 0
+    fatigue = 0
+    transit = 0
+
+    for sessions in days.values():
+        sessions.sort()  # sort by start time
+        consecutive = 1
+
+        for i in range(1, len(sessions)):
+            previous = sessions[i - 1]
+            current = sessions[i]
+            gap = time_to_minutes(current[0]) - time_to_minutes(previous[1])
+
+            # Penalize gaps longer than 1 hour
+            if gap > 60:
+                gaps += 8
+
+            # Penalize more than two back-to-back classes
+            if 0 <= gap <= 15:
+                consecutive += 1
+                if consecutive > 2:
+                    fatigue += 12
+
+                # Penalize consecutive classes in different buildings
+                building1 = room_lookup[previous[2]]["building"]
+                building2 = room_lookup[current[2]]["building"]
+                if building1 != building2:
+                    transit += 6
+            else:
+                consecutive = 1
+
+    return gaps + fatigue + transit
+
 # Calculate Soft Constraint Penalty Evaluation
-def evaluate_soft_penalties(solution, courses, rooms, instructors, cohorts):
+def evaluate_soft_penalties(solution, courses, rooms, instructors, cohorts, time_slots):
     course_lookup = {c["course_id"]: c for c in courses}
     room_lookup = {r["room_id"]: r for r in rooms}
+    slot_lookup = {s["slot_id"]: s for s in time_slots}
 
     enrollments = {}
     for course_id in solution:
@@ -125,5 +179,15 @@ def evaluate_soft_penalties(solution, courses, rooms, instructors, cohorts):
             taught = [c.strip() for c in instructor["courses"].split(";")]
             if course_id in taught:
                 total += instructor_preference_penalty(instructor, slot_id)
+
+    for cohort in cohorts:
+        course_ids = [
+            c.strip()
+            for c in cohort["mandatory_courses"].split(";")
+        ]
+
+        total += daily_schedule_penalties(
+            course_ids, solution, slot_lookup, room_lookup
+        )
 
     return total
