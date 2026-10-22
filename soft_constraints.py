@@ -5,7 +5,9 @@ Functions calculate penalties and do not enforce hard constraints.
 
 # Soft Constraint: Room Utilization Fit
 def room_utilization_penalty(room_capacity, enrollment):
-    return max(0, room_capacity - enrollment)
+    # return max(0, room_capacity - enrollment)
+    unused_seats = room_capacity - enrollment
+    return 0 if unused_seats <= 30 else 5
 
 # Soft Constraint: Instructor Preferences
 def instructor_preference_penalty(instructor, slot_id):
@@ -93,3 +95,35 @@ def discussion_balance_penalty(section_enrollments):
         return 0
 
     return max(section_enrollments) - min(section_enrollments)
+
+# Calculate Soft Constraint Penalty Evaluation
+def evaluate_soft_penalties(solution, courses, rooms, instructors, cohorts):
+    course_lookup = {c["course_id"]: c for c in courses}
+    room_lookup = {r["room_id"]: r for r in rooms}
+
+    enrollments = {}
+    for course_id in solution:
+        enrollment = 0
+        for cohort in cohorts:
+            mandatory = [c.strip() for c in cohort["mandatory_courses"].split(";")]
+            if course_id in mandatory:
+                enrollment += int(cohort["size"])
+        enrollments[course_id] = enrollment if enrollment > 0 else 30
+
+    total = 0
+    for course_id, (room_id, slot_id) in solution.items():
+        course = course_lookup[course_id]
+        room = room_lookup[room_id]
+
+        total += course_room_preference_penalty(course_id, room_id)  # C006-C008
+        total += computer_lab_penalty(course, room)                 # C009
+        total += activity_room_penalty(course, room)                # C010
+        total += historical_room_penalty(course, room_id)          # C011
+        total += room_utilization_penalty(int(room["scheduling_capacity"]), enrollments[course_id]) # C012
+
+        for instructor in instructors:
+            taught = [c.strip() for c in instructor["courses"].split(";")]
+            if course_id in taught:
+                total += instructor_preference_penalty(instructor, slot_id)
+
+    return total
