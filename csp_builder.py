@@ -186,4 +186,31 @@ def build_scheduling_csp(courses, rooms, time_slots, instructors, cohorts, const
 
         return True
 
-    return CSP(variables, domains, neighbors, scheduling_constraints)
+    csp = CSP(variables, domains, neighbors, scheduling_constraints)
+
+    # Data used to make MRV, LCV and Forward Checking faster
+    csp.meta = {
+        "course_instructors": {
+            cid: {i["instructor_id"] for i in course_instructors.get(cid, [])}
+            for cid in variables
+        },
+        "course_cohorts": {cid: course_cohorts.get(cid, set()) for cid in variables},
+        "overlapping_slots": {
+            sid: {other for other in slot_lookup
+                  if time_slots_overlap(sid, other, slot_lookup)}
+            for sid in slot_lookup
+        },
+        "enrollments": {},
+        "preferred_rooms": {},
+        "rooms": {r["room_id"]: r for r in rooms}
+    }
+    for course in courses:
+        cid = course["course_id"]
+        sizes = [int(cohort["size"]) for cohort in cohorts
+                 if cid in [x.strip() for x in cohort["mandatory_courses"].split(";")]]
+        csp.meta["enrollments"][cid] = sum(sizes) if sizes else 30
+        csp.meta["preferred_rooms"][cid] = {
+            rid.strip() for rid in course.get("rooms_mentioned", "").split(";")
+            if rid.strip()
+        }
+    return csp
