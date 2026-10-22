@@ -21,6 +21,8 @@ import csv
 from data_loader import load_csv
 from csp_builder import build_scheduling_csp
 from backtracking import backtracking_search, backtracking_search_heuristics
+from soft_constraints import evaluate_soft_penalties
+from localsearch import min_conflicts
 
 def get_student_id():
     """
@@ -110,6 +112,16 @@ def studentscheduler(data_dir="data", output_dir="data", student_id=None):
     
     if solution is None:
         raise RuntimeError("No valid timetable found.")
+
+    # Optimize soft constraints while satisfying hard constraints
+    score = lambda timetable: evaluate_soft_penalties(
+        timetable, courses, rooms, instructors, cohorts
+    )
+    before = score(solution)
+    print("Soft penalty before Local Search:", before)
+    solution = min_conflicts(csp, max_steps=250, initial_assignment=solution, score_function=score)
+    after = score(solution)
+    print("Soft penalty after Local Search:", after)
 
     # Create slot lookup
     slot_lookup = {
