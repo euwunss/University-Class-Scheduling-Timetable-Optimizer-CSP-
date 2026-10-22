@@ -110,6 +110,10 @@ def build_scheduling_csp(courses, rooms, time_slots, instructors, cohorts, const
 
         for room in rooms:
 
+            # Unary Constraint: testing center cannot be used for regular classes
+            if room["room_id"] == "LAB 254":
+                continue
+
             # Unary Constraint: room must be available
             if room["available_for_regular_classes"] != "Yes":
                 continue
