@@ -14,13 +14,14 @@ Instructions for Students:
 import os
 import re
 import csv
+import sys
 
 # TODO: Import your custom modules, solvers, or constraint models here.
 # Example: from my_scheduler.csp import CSPSolver
 
 from data_loader import load_csv
 from csp_builder import build_scheduling_csp
-from backtracking import backtracking_search, backtracking_search_heuristics
+from backtracking import backtracking_search, backtracking_search_heuristics_optimized
 from soft_constraints import evaluate_soft_penalties
 from localsearch import min_conflicts
 
@@ -95,7 +96,11 @@ def studentscheduler(data_dir="data", output_dir="data", student_id=None):
 
     # Solve the CSP using backtracking
     print("Starting backtracking search...")
-    solution = backtracking_search(csp)
+    if "--heuristic" in sys.argv:
+        print("Running full CSP with MRV, exact LCV and Forward Checking...")
+        solution = backtracking_search_heuristics_optimized(csp)
+    else:
+        solution = backtracking_search(csp)
 
     if solution is None:
         print("No valid timetable found.")
@@ -104,18 +109,13 @@ def studentscheduler(data_dir="data", output_dir="data", student_id=None):
         print("Courses scheduled:", len(solution))
         print("Nodes expanded:", csp.nodes_expanded)
         print("Backtracks:", csp.backtracks)
-
-
-    # Solve the CSP using backtracking with heuristics
-    # solution = backtracking_search_heuristics(csp) # executes very slowly, needs optimization
-
     
     if solution is None:
         raise RuntimeError("No valid timetable found.")
 
     # Optimize soft constraints while satisfying hard constraints
     score = lambda timetable: evaluate_soft_penalties(
-        timetable, courses, rooms, instructors, cohorts
+        timetable, courses, rooms, instructors, cohorts, time_slots
     )
     before = score(solution)
     print("Soft penalty before Local Search:", before)
@@ -137,18 +137,45 @@ def studentscheduler(data_dir="data", output_dir="data", student_id=None):
             "course_id",
             "room_id",
             "slot_id",
+            "instructor_id",
+            "cohort_id",
             "day",
             "start_time",
             "end_time"
         ])
 
-        for course_id, (room_id, slot_id) in solution.items():
+        for course_id, (room_id, slot_id) in sorted(
+            solution.items(),
+            key=lambda item: (
+                int("".join(c for c in item[0] if c.isdigit())), item[0]
+            )
+        ):
             slot = slot_lookup[slot_id]
+
+            # Find instructors teaching this course
+            instructor_ids = []
+
+            for instructor in instructors:
+                taught = [c.strip() for c in instructor["courses"].split(";")]
+
+                if course_id in taught:
+                    instructor_ids.append(instructor["instructor_id"])
+
+            # Find cohorts that require this course
+            cohort_ids = []
+
+            for cohort in cohorts:
+                mandatory = [c.strip() for c in cohort["mandatory_courses"].split(";")]
+
+                if course_id in mandatory:
+                    cohort_ids.append(cohort["cohort_id"])
 
             writer.writerow([
                 course_id,
                 room_id,
                 slot_id,
+                ";".join(instructor_ids),
+                ";".join(cohort_ids),
                 slot["day"],
                 slot["start_time"],
                 slot["end_time"]
